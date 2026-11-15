@@ -37,7 +37,7 @@ Describe 'Autonomous Disaster Recovery: Cross-Region Azure Failover Co-Worker - 
             (Get-Content $script:KqlPath -Raw) | Should -Match 'where|summarize|project'
         }
         It 'P-06: Zero declarative Bicep or Terraform files exist in the repository' {
-            $iacFiles = Get-ChildItem -Path $script:RepoRoot -Recurse -File | Where-Object { $_.Extension -in '.bicep', '.tf' }
+            $iacFiles = @(Get-ChildItem -Path $script:RepoRoot -Recurse -File | Where-Object { $_.Extension -in '.bicep', '.tf' })
             $iacFiles.Count | Should -Be 0
         }
         It 'P-07: Foundry AI DR Risk Agent evaluates all 5 offline cases accurately' {
