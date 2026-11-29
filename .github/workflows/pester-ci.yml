@@ -1,9 +1,16 @@
+# Managed centrally by ShahradGH/sovereign-repo-conductor (Weekly Fleet Sync). Do not edit or enable per-repo Dependabot.
+
 name: DR Pre-Flight Verification
+
 on: [push, pull_request]
+
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - shell: pwsh
         run: Invoke-Pester -Path ./tests/DrPreFlight.Tests.ps1 -Output Detailed
