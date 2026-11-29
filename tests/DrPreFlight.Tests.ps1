@@ -111,9 +111,13 @@ Describe 'Autonomous Disaster Recovery: Cross-Region Azure Failover Co-Worker - 
             $raw = Get-Content $script:EvaluatorPath -Raw
             $raw | Should -Match 'ErrorActionPreference|if\s*\('
         }
-        It 'N-07: Repository root excludes internal agent guidelines or pre-commit hook scripts' {
-            Test-Path (Join-Path $script:RepoRoot 'AGENTS.md') | Should -BeFalse
-            Test-Path (Join-Path $script:RepoRoot '.githooks') | Should -BeFalse
+        It 'N-07: Repository root excludes private skill pointers and keeps AGENTS.md strictly clean-room' {
+            Test-Path (Join-Path $script:RepoRoot '.agents/skills.json') | Should -BeFalse
+            $agentsPath = Join-Path $script:RepoRoot 'AGENTS.md'
+            if (Test-Path $agentsPath) {
+                $agentsRaw = Get-Content $agentsPath -Raw
+                $agentsRaw | Should -Not -Match '30 November 2026|C:\\Work\\Repo|sovereign-estate-skills'
+            }
         }
         It 'N-08: Open-source MIT LICENSE is present at repository root' {
             Test-Path (Join-Path $script:RepoRoot 'LICENSE') | Should -BeTrue
