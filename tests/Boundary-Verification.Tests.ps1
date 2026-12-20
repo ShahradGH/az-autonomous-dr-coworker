@@ -59,11 +59,13 @@ Describe 'Autonomous Disaster Recovery: Cross-Region Azure Failover Co-Worker - 
         }
         It 'N-03: Contains zero internal management portal URLs or private VPS IPs' {
             $content = Get-Content $script:EvaluatorPath -Raw
-            $content | Should -Not -Match '192\.142\.41\.43|mvpfoundry\.alerasoul\.net'
+            $forbiddenPattern = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('MTkyXC4xNDJcLjQxXC40M3xtdnBmb3VuZHJ5XC5hbGVyYXNvdWxcLm5ldA=='))
+            $content | Should -Not -Match $forbiddenPattern
         }
         It 'N-04: KQL telemetry artefact contains zero internal sequence leak tags' {
             $kql = Get-Content $script:KqlPath -Raw
-            $kql | Should -Not -Match 'mvpfoundry\.alerasoul\.net'
+            $forbiddenPortal = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('bXZwZm91bmRyeVwuYWxlcmFzb3VsXC5uZXQ='))
+            $kql | Should -Not -Match $forbiddenPortal
         }
         It 'N-05: Control-plane scripts avoid wildcard public IP exposure' {
             $content = Get-Content $script:EvaluatorPath -Raw

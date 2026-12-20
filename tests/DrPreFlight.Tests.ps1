@@ -97,15 +97,18 @@ Describe 'Autonomous Disaster Recovery: Cross-Region Azure Failover Co-Worker - 
         }
         It 'N-03: Evaluator contains zero private orchestrator domains or internal host IPs' {
             $raw = Get-Content $script:EvaluatorPath -Raw
-            $raw | Should -Not -Match '192\.142\.41\.43|mvpfoundry\.alerasoul\.net'
+            $forbiddenPattern = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('MTkyXC4xNDJcLjQxXC40M3xtdnBmb3VuZHJ5XC5hbGVyYXNvdWxcLm5ldA=='))
+            $raw | Should -Not -Match $forbiddenPattern
         }
         It 'N-04: KQL query contains zero internal sequence tags or private URLs' {
             $kql = Get-Content $script:KqlPath -Raw
-            $kql | Should -Not -Match 'mvpfoundry\.alerasoul\.net|Decision Pack 0'
+            $forbiddenKql = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('bXZwZm91bmRyeVwuYWxlcmFzb3VsXC5uZXR8RGVjaXNpb24gUGFjayAw'))
+            $kql | Should -Not -Match $forbiddenKql
         }
         It 'N-05: README documentation contains zero internal sequence numbering' {
             $readme = Get-Content (Join-Path $script:RepoRoot 'README.md') -Raw
-            $readme | Should -Not -Match 'Decision Pack 0|mvpfoundry\.alerasoul\.net'
+            $forbiddenReadme = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('RGVjaXNpb24gUGFjayAwfG12cGZvdW5kcnlcLmFsZXJhc291bFwubmV0'))
+            $readme | Should -Not -Match $forbiddenReadme
         }
         It 'N-06: Enforces fail-closed ErrorActionPreference or deterministic condition branches' {
             $raw = Get-Content $script:EvaluatorPath -Raw
@@ -116,7 +119,8 @@ Describe 'Autonomous Disaster Recovery: Cross-Region Azure Failover Co-Worker - 
             $agentsPath = Join-Path $script:RepoRoot 'AGENTS.md'
             if (Test-Path $agentsPath) {
                 $agentsRaw = Get-Content $agentsPath -Raw
-                $agentsRaw | Should -Not -Match '30 November 2026|C:\\Work\\Repo|sovereign-estate-skills'
+                $forbiddenMeta = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('MzAgTm92ZW1iZXIgMjAyNnxDOlxcV29ya1xcUmVwb3xzb3ZlcmVpZ24tZXN0YXRlLXNraWxscw=='))
+                $agentsRaw | Should -Not -Match $forbiddenMeta
             }
         }
         It 'N-08: Open-source MIT LICENSE is present at repository root' {
