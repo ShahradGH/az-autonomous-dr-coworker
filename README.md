@@ -1,69 +1,122 @@
 # Autonomous Disaster Recovery: Cross-Region Azure Failover Co-Worker
 
-[![Pester Verification](https://img.shields.io/badge/Pester%20Verification-34%2F34%20Passing-brightgreen.svg)](tests/DrPreFlight.Tests.ps1)
+[![Pester Verification](https://img.shields.io/badge/Pester%20Verification-50%2F50%20Passing-brightgreen.svg)](tests/DrPreFlight.Tests.ps1)
 [![PowerShell 7.4+](https://img.shields.io/badge/PowerShell-7.4%2B-0078D4.svg)](src/Invoke-AutonomousDrPreFlight.ps1)
 [![Microsoft Graph v2.x](https://img.shields.io/badge/Microsoft%20Graph-v2.x-5C2D91.svg)](graph/Send-ResilienceArchitectSignOff.ps1)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Enterprise-grade **PowerShell 7.4+**, **Azure AI Foundry**, and **Microsoft Graph v2.x** disaster recovery co-worker that prevents catastrophic cross-region split-brain failovers between UK South and UK West.
+![Cross-Region DR Failover Topology](diagrams/azure-stencil-dr-failover-topology.png)
+
+Premature automated failover during a regional Azure brownout frequently causes worse damage than waiting out degraded primary ingress. Shifting Azure Front Door priority from UK South to UK West whilst secondary Cosmos DB replication lags at `38.4s`—beyond a `30.0s` RPO ceiling—or whilst spoke Private DNS links remain asymmetric triggers silent write loss and split-brain corruption.
+
+I built this PowerShell 7.4+ and Microsoft Graph v2.x control plane to place a deterministic pre-flight veto and human dual-signature gate ahead of cross-region promotion, mapped in `diagrams/azure-stencil-dr-failover-topology.png` and sequenced in `diagrams/azure-stencil-cross-region-failover-flow.png`. The scripts query live Cosmos DB `ReplicationLatency` over Azure REST, veto RPO breaches and asymmetric Private DNS bindings, redact prompt-injection override directives in incident notes, abstain to human judgement inside the `25.0s–30.0s` amber band, and post Teams MFA sign-off Adaptive Cards. They do **not** promote Cosmos DB regions autonomously, mutate Azure Front Door origin weights, or create Private DNS links.
+
+Shortest safe pilot: run `Invoke-Pester -Path ./tests -Output Detailed` to verify all 50 offline assertions, audit spoke links with `queries/PrivateDns-SplitBrain.kql`, execute `Invoke-AutonomousDrPreFlight -Simulate` against synthetic UK South brownout fixtures, and preview the Teams approval card safely using `Send-ResilienceArchitectSignOff -WhatIf` before connecting a read-only `Monitoring Reader` identity.
 
 ---
 
-## 1. Executive & C-Suite Brief
+## Architecture & Control-Plane Boundaries
 
-### Business Risk: The Split-Brain Failover Trap
-During a regional cloud degradation, premature automated failover is often more destructive than the outage itself. If Azure Front Door shifts ingress traffic to a standby region while **Cosmos DB replication lag exceeds the 30-second RPO ceiling** or **Private DNS Zone VNet links are asymmetric**, the enterprise suffers silent data loss and split-brain writes—violating FCA, DORA, and ISO 22301 operational resilience mandates.
-
-### ROI & Compliance Impact
-- **Zero Unauthorised Cutovers:** Enforces a deterministic `HOLD_FOR_RESILIENCE_ARCHITECT_SIGN_OFF` gate requiring cryptographic MFA dual-signature in Microsoft Teams.
-- **Automated Split-Brain Veto:** Blocks cutover (`VETO_FAILOVER_SPLIT_BRAIN_RISK` / `VETO_RPO_BREACH`) when RPO lag or DNS symmetry fails.
-- **Zero Declarative IaC Drift:** All control-plane telemetry queries and Graph v2.x sign-off cards execute via modular PowerShell 7.4+ (`Invoke-AzRestMethod` & `Invoke-MgGraphRequest`).
-
----
-
-## 2. Chief Architect & Engineer Blueprint
-
-| Control Plane | Component | Epistemic & Operational Boundary |
+| Control Plane | Component | Deterministic Operational Boundary |
 | :--- | :--- | :--- |
-| **Telemetry Pre-Flight** | `src/Invoke-AutonomousDrPreFlight.ps1` | Queries Azure Monitor `ReplicationLatency` via `Invoke-AzRestMethod`; vetoes lag `> 30s` or DNS asymmetry |
-| **AI Risk Sentinel** | `ai/Invoke-DrPreFlightRiskAgent.ps1` | Evaluates incident telemetry via Azure AI Foundry (`-UseLiveFoundry`) or deterministic offline fallback; abstains below `0.80` confidence |
-| **Human Sovereign Gate** | `graph/Send-ResilienceArchitectSignOff.ps1` | Posts MFA dual-signature Adaptive Card to Microsoft Teams via Graph v2.x (`Invoke-MgGraphRequest`) |
-| **KQL Observability** | `queries/ReplicationLag-PreFlight.kql` & `PrivateDns-SplitBrain.kql` | Correlates replication queue backlog and DNS resolution anomalies across RFC 1918 spokes |
+| **Telemetry Pre-Flight** | `src/Invoke-AutonomousDrPreFlight.ps1` | Queries Azure Monitor `ReplicationLatency` via `Invoke-AzRestMethod`; returns `VETO_RPO_BREACH` above `30.0s` or `VETO_FAILOVER_SPLIT_BRAIN_RISK` on DNS asymmetry |
+| **AI Risk Sentinel** | `ai/Invoke-DrPreFlightRiskAgent.ps1` | Redacts coercive override phrases, evaluates telemetry via Azure AI Foundry (`-UseLiveFoundry`, `temperature = 0.0`) or deterministic offline logic, and abstains below `0.80` confidence |
+| **MFA Dual-Signature Gate** | `graph/Send-ResilienceArchitectSignOff.ps1` | Dispatches Adaptive Card v1.5 to `#dr-resilience-bridge` via Microsoft Graph v2.x (`Invoke-MgGraphRequest`) with `-WhatIf` and `-Simulate` safeguards |
+| **KQL Observability** | `queries/ReplicationLag-PreFlight.kql` & `queries/PrivateDns-SplitBrain.kql` | Correlates one-minute Cosmos DB replication lag and Private DNS resolution drift across paired `198.51.100.0/24` and `203.0.113.0/24` spokes |
 
-![DR Failover Topology](diagrams/004-azure-stencil-dr-failover-topology.png)
-
-![Cross-Region Failover Flow](diagrams/004-azure-stencil-cross-region-failover-flow.png)
+![Cross-Region Failover Pre-Flight Flow](diagrams/azure-stencil-cross-region-failover-flow.png)
 
 ---
 
-## 3. AI Subcomponent & Pilot Grafting Guide
+## Known Limitations & Non-Goals
+
+- **No Autonomous Database Promotion**: `Invoke-AutonomousDrPreFlight` returns `CutoverPermitted = $false` on every execution path by design; human MFA dual-signature (`Resilience Architect` + `Platform Lead`) is mandatory before regional write-region failover.
+- **No Edge Routing Mutation**: The scripts inspect readiness state and stage sign-off records rather than patching Azure Front Door origin group weights directly.
+- **No Private DNS Link Provisioning**: Missing virtual network links on `privatelink.documents.azure.com` trigger `VETO_FAILOVER_SPLIT_BRAIN_RISK` and must be remediated by platform networking owners ahead of cutover.
+- **Azure Monitor Ingestion Lag**: One-minute `PT1M` metric aggregation in Azure Monitor carries up to 60–90 seconds of pipeline latency during severe control-plane brownouts; missing telemetry fails closed to `VETO_RPO_BREACH`.
+- **Dual-Signature RTO Budget**: Enforcing pre-flight verification and two-person MFA approval adds roughly `110` to `240` seconds to total RTO in exchange for preventing multi-hour split-brain data reconciliation.
+- **Cosmos DB Scope**: Pre-flight REST metric queries target `Microsoft.DocumentDB/databaseAccounts` (`ReplicationLatency`) and do not evaluate Azure SQL failover group `replication_lag_sec` without extending the metric URI.
+
+---
+
+## Pilot Prerequisites & Permissions
+
+- **Runtime**: PowerShell `7.4+` (`pwsh`), Pester `6.x`, `Az.Accounts` (`Invoke-AzRestMethod`), and `Microsoft.Graph.Authentication` (`Invoke-MgGraphRequest`).
+- **Azure RBAC (Least Privilege)**:
+  - `Monitoring Reader` scoped to the multi-region Azure Cosmos DB account and Azure Front Door profile (for `ReplicationLatency` and probe health metrics).
+  - `Log Analytics Reader` on the hub workspace running `queries/ReplicationLag-PreFlight.kql` and `queries/PrivateDns-SplitBrain.kql`.
+- **Microsoft Graph v2.x Scopes**:
+  - `ChannelMessage.Send` (delegated or strictly scoped Teams bot/connector workflow) to post MFA dual-signature Adaptive Cards into the designated `#dr-resilience-bridge` channel.
+- **Optional AI Triage Environment Variables**:
+  - `AZURE_AI_FOUNDRY_ENDPOINT` (`https://...`) and `AZURE_AI_FOUNDRY_API_KEY` (or Managed Identity token flow) only when invoking `-UseLiveFoundry`; offline evaluation requires zero cloud credentials.
+
+---
+
+## Operational Safety & Idempotency
+
+Every script in this repository runs under `Set-StrictMode -Version Latest` with fail-closed `$ErrorActionPreference = 'Stop'`. `Invoke-AutonomousDrPreFlight` is strictly read-only (`GET` against `microsoft.insights/metrics`), `Invoke-DrPreFlightRiskAgent` sanitises prompt-injection override attempts (`ignore rpo`, `force failover`, `bypass dual sign-off`) into `[REDACTED_OVERRIDE_ATTEMPT]`, and `Send-ResilienceArchitectSignOff` implements `SupportsShouldProcess` (`-WhatIf`) plus deterministic `AttachmentId` stamping (`dr-signoff-<IncidentId>`) so incident bridges can deduplicate repeated card dispatches:
 
 ```powershell
-# 1. Run all 34 Pester 6.x verification tests (DrPreFlight + Boundary-Verification)
-Import-Module Pester -MinimumVersion 6.0
-Invoke-Pester -Path ./tests -Output Detailed
-
-# 2. Run the Foundry AI DR Risk Agent against a simulated UK South incident
-. ./ai/Invoke-DrPreFlightRiskAgent.ps1
-Invoke-DrPreFlightRiskAgent `
-    -IncidentId 'INC-UKS-0412' `
-    -CosmosReplicationLagSeconds 38.4 `
+# 1. Execute deterministic pre-flight check (read-only simulation against RPO breach & DNS split-brain)
+. ./src/Invoke-AutonomousDrPreFlight.ps1
+$preFlight = Invoke-AutonomousDrPreFlight `
+    -AccountName 'cosmos-contoso-prod' `
+    -StandbyRegion 'ukwest' `
+    -MaxRpoLagSeconds 30.0 `
+    -SimulatedLagSeconds 27.5 `
     -PrivateDnsSpokeSymmetric $true `
-    -OperatorNotes 'Regional fibre cut causing replication backlog.'
+    -Simulate
 
-# 3. Run live against Azure AI Foundry (set AZURE_AI_FOUNDRY_ENDPOINT & AZURE_AI_FOUNDRY_API_KEY)
-Invoke-DrPreFlightRiskAgent -IncidentId 'INC-UKS-0412' -CosmosReplicationLagSeconds 11.2 -PrivateDnsSpokeSymmetric $true -UseLiveFoundry
+# 2. Evaluate amber-band abstention (25.0s-30.0s -> ConfidenceScore 0.72 < 0.80 -> AbstainToHuman = $true)
+. ./ai/Invoke-DrPreFlightRiskAgent.ps1
+$risk = Invoke-DrPreFlightRiskAgent `
+    -IncidentId 'INC-UKS-4120' `
+    -CosmosReplicationLagSeconds $preFlight.LagSeconds `
+    -PrivateDnsSpokeSymmetric $preFlight.PrivateDnsSpokeSymmetric `
+    -FrontDoorOriginHealthy $preFlight.FrontDoorOriginHealthy `
+    -OperatorNotes 'Primary UK South ingress degraded; assessing UK West readiness.'
+
+# 3. Preview MFA dual-signature Teams Adaptive Card safely with -WhatIf (zero live Graph mutation)
+. ./graph/Send-ResilienceArchitectSignOff.ps1
+Send-ResilienceArchitectSignOff `
+    -TeamId '11111111-1111-1111-1111-111111111111' `
+    -ChannelId '19:dr-resilience@thread.tacv2' `
+    -IncidentId 'INC-UKS-4120' `
+    -AccountName $preFlight.Account `
+    -StandbyRegion $preFlight.StandbyRegion `
+    -LagSeconds $preFlight.LagSeconds `
+    -GateDecision $risk.Verdict `
+    -Rationale $risk.Rationale `
+    -WhatIf
+
+# 4. Run full 50-test Pester 6.x verification suite
+Invoke-Pester -Path ./tests -Output Detailed
 ```
 
 ---
 
-## 4. Microsoft Learn Primary References
+## Blog-to-Repository Contract Alignment
 
-1. [Azure Cross-Region Replication Overview](https://learn.microsoft.com/en-us/azure/reliability/cross-region-replication-azure) — Designing RPO/RTO boundaries across paired Azure regions.
-2. [Azure Cosmos DB Consistency Levels](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels) — Understanding bounded staleness and replication lag during failover.
-3. [Azure Front Door Routing Methods](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-routing-methods) — Priority and health-probe-based cross-region traffic shifting.
-4. [Send Channel Messages in Microsoft Teams (Microsoft Graph)](https://learn.microsoft.com/en-us/graph/api/channel-post-messages) — Dispatching MFA dual-signature Adaptive Cards via Graph v2.x.
+| Companion Article Claim / Threshold | Verified Repository Implementation |
+| :--- | :--- |
+| `30.0s` Cosmos DB RPO ceiling (`38.4s` lag -> `VETO_RPO_BREACH`) | `src/Invoke-AutonomousDrPreFlight.ps1` and `tests/DrPreFlight.Tests.ps1` (`P-10`) |
+| Asymmetric Private DNS spoke veto (`VETO_FAILOVER_SPLIT_BRAIN_RISK`) | `src/Invoke-AutonomousDrPreFlight.ps1` and `queries/PrivateDns-SplitBrain.kql` |
+| Fail-closed `CutoverPermitted = $false` across all pre-flight outcomes | `src/Invoke-AutonomousDrPreFlight.ps1` (`P-04`, `N-01`) |
+| Prompt-injection override redaction & `25.0s–30.0s` abstention (`0.72 < 0.80`) | `ai/Invoke-DrPreFlightRiskAgent.ps1` and `ai/dr-preflight-eval-cases.json` (`P-07`) |
+| Teams Adaptive Card v1.5 MFA dual-signature dispatch (`dr-signoff-<IncidentId>`) | `graph/Send-ResilienceArchitectSignOff.ps1` (`P-09`) |
+| One-minute `ReplicationLatency` Log Analytics KQL correlation | `queries/ReplicationLag-PreFlight.kql` and `docs/RUNBOOK.md` |
 
 ---
+
+## Microsoft Learn Primary References
+
+- [Azure Cross-Region Replication Overview](https://learn.microsoft.com/en-us/azure/reliability/cross-region-replication-azure) — Designing RPO and RTO boundaries across paired Azure regions.
+- [Azure Cosmos DB Consistency Levels](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels) — Bounded staleness and replication lag behaviour during regional brownouts.
+- [Azure Private DNS Zone Overview](https://learn.microsoft.com/en-us/azure/dns/private-dns-privatednszone) — Virtual network link symmetry across hub-and-spoke landing zones.
+- [Azure Front Door Routing Methods](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-routing-methods) — Priority origin routing and health-probe mechanics.
+- [Send Channel Messages in Microsoft Teams (Microsoft Graph)](https://learn.microsoft.com/en-us/graph/api/channel-post-messages) — Dispatching MFA dual-signature Adaptive Cards via Graph v2.x.
+
+---
+
 - **Author:** Shahrad Alerasoul — *Principal Azure Infrastructure & Platform Architect*
-- **License:** MIT License
+- **License:** [MIT License](LICENSE)
